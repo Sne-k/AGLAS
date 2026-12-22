@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>AGLAS project report</title>
+<style>
+@page{size:A4;margin:20mm 19mm}
+body{font:10.6pt/1.48 Georgia,"Times New Roman",serif;color:#111;max-width:172mm;margin:auto}
+h1{font-size:21pt;line-height:1.2;margin:0 0 4mm}h2{font-size:14pt;margin:7mm 0 2mm;break-after:avoid}
+h3{font-size:11.4pt;margin:4.5mm 0 1mm;break-after:avoid}p{margin:0 0 2.6mm}
+.by{color:#444;margin-bottom:7mm}table{border-collapse:collapse;width:100%;margin:2mm 0 4mm;font-size:9.4pt;break-inside:avoid}
+th,td{border-bottom:.5pt solid #bbb;padding:1.2mm 2mm;text-align:left;vertical-align:top}th{border-bottom:1pt solid #333}
+figure{margin:3mm 0 5mm;break-inside:avoid;text-align:center}img{max-width:100%}img.s{max-width:78%}
+figcaption,caption{font-size:9.2pt;color:#333;text-align:left}caption{padding-bottom:1mm}
+.abs{border-top:.8pt solid #333;border-bottom:.8pt solid #333;padding:3mm 0;margin-bottom:5mm}
+math{font-size:11pt}.eq{text-align:center;margin:2mm 0 3mm}code{font-size:9pt}li{margin-bottom:1mm}
+</style></head><body>
+<h1>Gust load alleviation for a flexible aircraft wing</h1>
+<div class="by">AGLAS project report, December 2026<br>Deeptanshu Prasad and Shivansh Pandey<br>
+Code and full design record: github.com/Sne-k/AGLAS</div>
+
+<div class="abs"><b>Summary.</b> A 10 m semi-span aluminium wing is modelled with finite beam elements and strip-theory
+aerodynamics, and loaded with a 10 m/s discrete gust at 50 m/s. The gust produces a peak root stress of 169 MPa, a factor of
+safety of 2.04 against yield. Reaching the 2.5 target by thickening the spar costs 26&nbsp;% more structural mass. A trailing-edge
+surface driven by an LQG controller instead cuts the peak root bending moment by 53&nbsp;%, and tuning that controller directly on the
+saturating system raises this to 60&nbsp;%. Adaptive control, which the project is named for, does not improve on a well-designed
+fixed controller. Its benefit is tolerance: it keeps working when the command delay is not known in advance. All results are from simulation.</div>
+
+<h2>1. Problem</h2>
+<p>Gusts set the strength of much of an aircraft wing. The structure can be made strong enough to take the load, which adds weight,
+or a control surface can reduce the load as it arrives. This project models one flexible wing from first principles, finds what a
+design gust does to it, and compares the two remedies. The controller comparison asks whether adaptive control is worth its complexity.</p>
+
+<h2>2. Wing and gust</h2>
+<table><caption>Table 1. Baseline configuration.</caption>
+<tr><th>Property</th><th>Value</th><th>Property</th><th>Value</th></tr>
+<tr><td>Semi-span, chord</td><td>10 m, 1.5 m</td><td>Airspeed, air density</td><td>50 m/s, 1.225 kg/m³</td></tr>
+<tr><td>Spar box</td><td>525 × 180 mm, 9 mm wall</td><td>Gust</td><td>one-minus-cosine, 10 m/s, 2 s</td></tr>
+<tr><td>Material</td><td>Aluminium 2024-T3, yield 345 MPa</td><td>Structural damping</td><td>2 % of critical</td></tr>
+<tr><td>Semi-span mass</td><td>391.8 kg</td><td>Control surface</td><td>25 % chord, 6.0 to 9.5 m of span</td></tr>
+<tr><td>Elastic axis, mass centre</td><td>35 %, 40 % of chord</td><td>Surface limits</td><td>20 deg, 150 deg/s</td></tr></table>
+
+<h2>3. Method</h2>
+<h3>Structure</h3>
+<p>The wing is a clamped Euler&ndash;Bernoulli beam of 20 cubic Hermite elements with a twist freedom at each node. Bending and torsion
+are coupled through the offset between the mass centre and the elastic axis. The equations of motion</p>
+<div class="eq"><math display="block"><mi>M</mi><mover><mi>u</mi><mo>¨</mo></mover><mo>+</mo><mi>C</mi><mover><mi>u</mi><mo>˙</mo></mover><mo>+</mo><mi>K</mi><mi>u</mi><mo>=</mo><msub><mi>f</mi><mtext>gust</mtext></msub><mo stretchy="false">(</mo><mi>t</mi><mo stretchy="false">)</mo></math></div>
+<p>are reduced to the first three modes. Stress follows from the element curvature, <math><mi>σ</mi><mo>=</mo><mi>E</mi><mi>c</mi><msup><mi>w</mi><mo>″</mo></msup></math>.</p>
+<h3>Aerodynamics</h3>
+<p>Each spanwise strip acts as a thin aerofoil. The gust load is</p>
+<div class="eq"><math display="block"><msup><mi>L</mi><mo>′</mo></msup><mo>=</mo><mfrac><mn>1</mn><mn>2</mn></mfrac><mi>ρ</mi><mi>U</mi><mi>c</mi><mo>·</mo><mn>2</mn><mi>π</mi><mo>·</mo><msub><mi>w</mi><mtext>eff</mtext></msub></math></div>
+<p>where <i>w</i><sub>eff</sub> is the gust filtered by the Küssner function, which describes how lift builds as the wing enters it.
+Flutter uses Theodorsen's function in a p-k solution. Continuous turbulence follows the von Kármán spectrum.</p>
+<h3>Control</h3>
+<p>The control model holds the three modes, the wing's own aerodynamic damping and stiffness, and a 15 Hz actuator. The controllers are:</p>
+<ul><li><b>LQG:</b> an optimal regulator with an estimator that treats the gust as an extra state. It measures only root strain and tip acceleration.</li>
+<li><b>MRAC:</b> a model reference adaptive term added to the LQG.</li>
+<li><b>Policy search:</b> four scale factors on the LQG gain, tuned by direct search on the simulation with its limits included.</li>
+<li><b>Adaptive feedforward:</b> a filter fed by a gust probe 10 m ahead of the wing, adjusted online by the filtered-x LMS rule.</li></ul>
+<h3>Verification</h3>
+<p>The code carries 112 automated checks, run on every change. Most compare against closed-form results.</p>
+<table><caption>Table 2. Selected checks.</caption><tr><th>Quantity</th><th>Reference</th><th>Error</th></tr>
+<tr><td>First bending frequency (torsion off)</td><td>Euler&ndash;Bernoulli cantilever</td><td>5 × 10⁻⁶ %</td></tr>
+<tr><td>Root bending moment</td><td><i>qL</i>²/2</td><td>0.042 %</td></tr>
+<tr><td>Theodorsen function</td><td>published tables</td><td>8 × 10⁻⁵ absolute</td></tr>
+<tr><td>Divergence speed</td><td>classical uniform wing</td><td>0.026 %</td></tr>
+<tr><td>Simulink model, peak moment</td><td>MATLAB simulation</td><td>0.003 %</td></tr></table>
+<p>These confirm the equations are solved correctly. No comparison with wind-tunnel or flight data has been made.</p>
+
+<h2>4. Loads and strength</h2>
+<table><caption>Table 3. Open-loop results for the design gust.</caption><tr><th>Quantity</th><th>Value</th></tr>
+<tr><td>First bending, second bending, first torsion</td><td>2.100, 13.149, 21.859 Hz</td></tr>
+<tr><td>Peak tip deflection</td><td>0.666 m, 6.7 % of semi-span</td></tr>
+<tr><td>Peak root bending moment</td><td>142.1 kN m</td></tr>
+<tr><td>Peak root stress</td><td>169.4 MPa</td></tr>
+<tr><td>Minimum factor of safety</td><td>2.04, at the root</td></tr>
+<tr><td>Flutter, divergence</td><td>314.8 m/s, 399.8 m/s</td></tr></table>
+<figure><img style="max-width:62%" src="../../results/gust_response.png" alt="Gust input, tip deflection and modal coordinates against time"><figcaption>Figure 1. Gust input, tip response and modal coordinates. The gust is slow compared with the
+0.48 s bending period, so the wing follows it almost statically: the dynamic amplification is 1.04.</figcaption></figure>
+<p>The factor of safety passes the 1.5 minimum but misses the 2.5 target set for this project. Re-analysing the wing over a range of wall
+thicknesses gives 11.4 mm, up from 9 mm, to reach 2.5. Structural mass rises from 343.8 to 433.0 kg per side, or 26 %.</p>
+<figure><img class="s" src="../../results/fos_optimisation.png" alt="Factor of safety and mass against wall thickness"><figcaption>Figure 2. Sizing the spar wall. Each point is a full re-analysis.</figcaption></figure>
+
+<h2>5. Alleviating the design gust</h2>
+<table><caption>Table 4. Controllers under the 10 m/s design gust at 50 m/s.</caption>
+<tr><th>Controller</th><th>Peak root moment</th><th>Reduction</th><th>Peak deflection</th></tr>
+<tr><td>None</td><td>145.3 kN m</td><td></td><td></td></tr>
+<tr><td>LQG</td><td>68.4 kN m</td><td>52.9 %</td><td>17.9 deg</td></tr>
+<tr><td>LQG with MRAC</td><td>71.8 kN m</td><td>50.6 %</td><td>17.2 deg</td></tr>
+<tr><td>Policy search</td><td>58.6 kN m</td><td>59.6 %</td><td>20.0 deg</td></tr></table>
+<p>The uncontrolled value differs from Table 3 by 2 % because the control model includes the wing's aerodynamic damping but omits the Küssner lag.</p>
+<figure><img src="../../results/control_gust.png" alt="Root moment and control surface deflection for each controller"><figcaption>Figure 3. Root bending moment and surface deflection during the design gust. Policy search gains its extra 7
+points by using all the available deflection; the LQG leaves two degrees unused.</figcaption></figure>
+<p>MRAC is slightly worse than the LQG it augments. The same held for changed speed and mass, and in turbulence; with reduced control
+effectiveness it was within about 1 %. The LQG was already
+stable from 35 to 248 m/s, so there was little for adaptation to recover.</p>
+
+<h2>6. Turbulence, and whether adaptation helps</h2>
+<p>The LQG above was tuned to keep the design gust off the deflection limit, which makes it cautious in ordinary turbulence. Two stronger
+options were compared over ten turbulence fields that were not used for tuning:</p>
+<ul><li><b>Scheduled LQG:</b> redesigned for the airspeed and command delay, with a lower control weight. No gust sensor.</li>
+<li><b>Adaptive feedforward:</b> keeps its original 50 m/s design and is told neither speed nor delay, but has a perfect gust probe.</li></ul>
+<figure><img src="../../results/control_turbulence.png" alt="Root moment RMS for scheduled LQG and adaptive feedforward in five conditions at two speeds"><figcaption>Figure 4. Root moment RMS over ten turbulence fields; bars are means. The original LQG gives 16.8 kN m at 50 m/s and
+16.0 kN m at 80 m/s with a 10 ms delay. Vertical scales are logarithmic and differ.</figcaption></figure>
+<table><caption>Table 5. Mean root moment RMS in kN m. The last column counts the fields in which adaptation gave the lower load.</caption>
+<tr><th>Speed</th><th>Condition</th><th>Scheduled LQG</th><th>Adaptive</th><th>Adaptive lower</th></tr>
+<tr><td>50 m/s</td><td>no delay</td><td>3.57</td><td>3.44</td><td>7 of 10</td></tr>
+<tr><td></td><td>10 ms</td><td>3.94</td><td>3.79</td><td>6 of 10</td></tr>
+<tr><td></td><td>20 ms</td><td>4.47</td><td>3.92</td><td>7 of 10</td></tr>
+<tr><td></td><td>10 ms, LQG not told</td><td>5.25</td><td>3.79</td><td>10 of 10</td></tr>
+<tr><td></td><td>10 ms, sensor noise, 8-mode wing</td><td>4.73</td><td>5.11</td><td>5 of 10</td></tr>
+<tr><td>80 m/s</td><td>no delay</td><td>2.45</td><td>3.43</td><td>0 of 10</td></tr>
+<tr><td></td><td>10 ms</td><td>3.42</td><td>3.89</td><td>3 of 10</td></tr>
+<tr><td></td><td>20 ms</td><td>5.01</td><td>3.85</td><td>9 of 10</td></tr>
+<tr><td></td><td>10 ms, LQG not told</td><td>59.4, unstable</td><td>3.89</td><td>10 of 10</td></tr>
+<tr><td></td><td>10 ms, sensor noise, 8-mode wing</td><td>7.19</td><td>5.92</td><td>7 of 10</td></tr></table>
+<p>When the speed and delay are known, the two are close and the simpler controller needs no gust sensor. Adaptation is clearly better in
+three cases: at both speeds when the fixed design is wrong about the delay, and at 80 m/s with the longest delay. A cautious designer
+unsure of the delay would accept a gentler fixed controller, so the unstable case overstates the gap.</p>
+<h3>Looking further ahead</h3>
+<p>A lidar can measure gusts up to about 200 m ahead. On this wing, warning beyond roughly 0.1 s added nothing, even with a perfect
+measurement. With the deflection limits removed, a perfect gust measurement at the wing itself cancelled 99 % of the load. The limit is
+how much force the surface can produce, not how early it is told.</p>
+
+<h2>7. Limitations</h2>
+<ul><li><b>Clamped wing.</b> The aircraft cannot pitch or heave, which would change both the loads and the value of gust preview.</li>
+<li><b>Linear, incompressible strip theory.</b> The gust changes incidence by 11.3 degrees, past the 10 degree linear limit used here, so loads
+are an upper bound. Flutter falls at Mach 0.93, where incompressible theory is not valid; that speed is indicative only. There is no loss of lift at the tip.</li>
+<li><b>Uniform, unswept wing</b> with small deflections assumed. Only yield is checked: not fatigue, buckling or joints.</li>
+<li><b>Controllers tested only in simulation.</b> The stability of the adaptive scheme is not proved. The ten turbulence fields share one spectrum and
+differ only in phase, so real scatter would be larger.</li></ul>
+
+<h2>8. Conclusions</h2>
+<ol><li>The design gust takes the wing to 49 % of yield. Meeting a 2.5 factor of safety through structure alone costs 26 % more structural mass.</li>
+<li>One trailing-edge surface with an LQG controller halves the peak gust load using two ordinary sensors.</li>
+<li>Tuning on the real objective, with the actuator limits included, gives a further 7 points.</li>
+<li>Adaptation is not needed for performance on this wing. It is worth considering when the command delay cannot be known.</li></ol>
+<p>The most useful next step is to free the aircraft to pitch and heave, followed by three-dimensional aerodynamics.</p>
+
+<h2>9. Reproducing the results</h2>
+<p><code>run_aglas</code> runs the checks and the open-loop analysis. <code>aglas_app</code> in <code>gui/</code> is an interactive version (Figure 5).
+Section 6 comes from <code>studies/study_baselines_final.m</code>, and the control figures from <code>studies/make_report_figures.m</code>.
+The reasoning behind each control decision, including those later reversed, is in <code>docs/control-design-log.md</code>.</p>
+<figure><img style="max-width:62%" src="gui.png" alt="AGLAS interactive window"><figcaption>Figure 5. The interactive explorer.</figcaption></figure>
+
+<h2>References</h2>
+<ol style="font-size:9.4pt">
+<li>T. Theodorsen. General theory of aerodynamic instability and the mechanism of flutter. NACA Report 496, 1935.</li>
+<li>R. L. Bisplinghoff, H. Ashley, R. L. Halfman. <i>Aeroelasticity</i>. Addison-Wesley, 1955.</li>
+<li>F. M. Hoblit. <i>Gust Loads on Aircraft: Concepts and Applications</i>. AIAA, 1988.</li>
+<li>J. G. Leishman, K. Q. Nguyen. State-space representation of unsteady airfoil behavior. <i>AIAA Journal</i> 28(5), 1990. doi:10.2514/3.25127.</li>
+<li>A. Wildschek et al. Active wing load alleviation with an adaptive feed-forward control algorithm. AIAA 2006-6054, 2006.</li>
+<li>J. Zeng, B. Moulin, R. de Callafon, M. J. Brenner. Adaptive feedforward control for gust load alleviation. <i>J. Guidance, Control, and Dynamics</i> 33(3), 2010. doi:10.2514/1.46091.</li>
+<li>A. Khalil, N. Fezans. Performance enhancement of gust load alleviation systems for flexible aircraft using H∞ optimal control with preview. AIAA 2019-0822, 2019.</li>
+<li>E. Lavretsky, K. A. Wise. <i>Robust and Adaptive Control</i>. Springer, 2013.</li></ol>
+</body></html>
