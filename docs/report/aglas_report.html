@@ -20,8 +20,8 @@ Code and full design record: github.com/Sne-k/AGLAS</div>
 aerodynamics, and loaded with a 10 m/s discrete gust at 50 m/s. The gust produces a peak root stress of 169 MPa, a factor of
 safety of 2.04 against yield. Reaching the 2.5 target by thickening the spar costs 26&nbsp;% more structural mass. A trailing-edge
 surface driven by an LQG controller instead cuts the peak root bending moment by 53&nbsp;%, and tuning that controller directly on the
-saturating system raises this to 60&nbsp;%. Adaptive control, which the project is named for, does not improve on a well-designed
-fixed controller. Its benefit is tolerance: it keeps working when the command delay is not known in advance. All results are from simulation.</div>
+saturating system raises this to 60&nbsp;%. Adaptive control, which the project is named for, is matched
+or beaten by a well-designed fixed controller while the command delay is short and known. It gains as the delay grows, and it keeps working when the delay is not known in advance. All results are from simulation.</div>
 
 <h2>1. Problem</h2>
 <p>Gusts set the strength of much of an aircraft wing. The structure can be made strong enough to take the load, which adds weight,
@@ -111,13 +111,15 @@ options were compared over ten turbulence fields that were not used for tuning:<
 <tr><td></td><td>20 ms</td><td>5.01</td><td>3.85</td><td>9 of 10</td></tr>
 <tr><td></td><td>10 ms, LQG not told</td><td>59.4, unstable</td><td>3.89</td><td>10 of 10</td></tr>
 <tr><td></td><td>10 ms, sensor noise, 8-mode wing</td><td>7.19</td><td>5.92</td><td>7 of 10</td></tr></table>
-<p>When the speed and delay are known, the two are close and the simpler controller needs no gust sensor. Adaptation is clearly better in
-three cases: at both speeds when the fixed design is wrong about the delay, and at 80 m/s with the longest delay. A cautious designer
+<p>With no delay or a known 10 ms, the fixed controller is as good within the scatter or better, and at 80 m/s without delay it is lower in every field. It also
+needs no gust sensor. Adaptation gains as the delay grows, and is clearly better in
+three cases: at both speeds when the fixed design is wrong about the delay, and at 80 m/s with 20 ms. A cautious designer
 unsure of the delay would accept a gentler fixed controller, so the unstable case overstates the gap.</p>
 <h3>Looking further ahead</h3>
 <p>A lidar can measure gusts up to about 200 m ahead. On this wing, warning beyond roughly 0.1 s added nothing, even with a perfect
-measurement. With the deflection limits removed, a perfect gust measurement at the wing itself cancelled 99 % of the load. The limit is
-how much force the surface can produce, not how early it is told.</p>
+measurement. With the deflection limits removed, a perfect gust measurement at the wing itself cancelled 99 % of the load, so timing is
+not the obstacle in this model. The fixed filters tested were designed without regard to the deflection limit and spent about 20 % of the time on
+it. Whether a preview controller designed around that limit would gain more was not tested.</p>
 
 <h2>7. Limitations</h2>
 <ul><li><b>Clamped wing.</b> The aircraft cannot pitch or heave, which would change both the loads and the value of gust preview.</li>
@@ -131,14 +133,15 @@ differ only in phase, so real scatter would be larger.</li></ul>
 <ol><li>The design gust takes the wing to 49 % of yield. Meeting a 2.5 factor of safety through structure alone costs 26 % more structural mass.</li>
 <li>One trailing-edge surface with an LQG controller halves the peak gust load using two ordinary sensors.</li>
 <li>Tuning on the real objective, with the actuator limits included, gives a further 7 points.</li>
-<li>Adaptation is not needed for performance on this wing. It is worth considering when the command delay cannot be known.</li></ol>
+<li>A fixed controller designed for the airspeed and delay matches or beats adaptation when the delay is short. Adaptation is worth considering when the delay is long or cannot be known.</li></ol>
 <p>The most useful next step is to free the aircraft to pitch and heave, followed by three-dimensional aerodynamics.</p>
 
 <h2>9. Reproducing the results</h2>
 <p><code>run_aglas</code> runs the checks and the open-loop analysis. <code>aglas_app</code> in <code>gui/</code> is an interactive version (Figure 5).
-Section 6 comes from <code>studies/study_baselines_final.m</code>, and the control figures from <code>studies/make_report_figures.m</code>.
+Table 5 comes from <code>studies/study_baselines_final.m</code> and the control figures from <code>studies/make_report_figures.m</code>.
+The scripts for the look-ahead sweep and the MRAC comparisons were not kept; their set-up and results are in the design log.
 The reasoning behind each control decision, including those later reversed, is in <code>docs/control-design-log.md</code>.</p>
-<figure><img style="max-width:62%" src="gui.png" alt="AGLAS interactive window"><figcaption>Figure 5. The interactive explorer.</figcaption></figure>
+<figure><img style="max-width:47%" src="gui.png" alt="AGLAS interactive window"><figcaption>Figure 5. The interactive explorer.</figcaption></figure>
 
 <h2>References</h2>
 <ol style="font-size:9.4pt">

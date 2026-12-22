@@ -169,7 +169,7 @@ src/supplementary_pipeline/
 simulink/                       closed-loop model, built by script
 gui/                            interactive explorer, aglas_app
 studies/                        scripts and results behind the controller
-                                comparison
+                                comparison (needs Parallel Computing Toolbox)
 docs/report/                    project report, HTML source and PDF
 tests/                          verification suite, 112 checks
 docs/control-design-log.md      full control design record, including dead ends
@@ -266,8 +266,9 @@ model.
 
 ## On the "adaptive" in AGLAS
 
-The project is named for an adaptive system. The answer the evidence supports is
-that adaptation is not needed for performance here, only for tolerance.
+The project is named for an adaptive system. The evidence here is
+that a well-designed fixed controller does as well or better while the command
+delay is short and known; adaptation gains as the delay grows or is unknown.
 
 **Adaptive feedback (MRAC) does not earn its complexity.** MRAC is fully
 implemented, as a Lyapunov-based augmentation of the LQG with normalisation,
@@ -278,7 +279,7 @@ LQG it augments. That is not a tuning failure: fixed-gain LQG is stable from
 35 to 248 m/s and performs *better* at 80 m/s than at its 50 m/s design point,
 because higher dynamic pressure hands it more control authority.
 
-**Adaptive feedforward buys tolerance, not performance.** Following Wildschek
+**Adaptive feedforward mainly buys tolerance.** Following Wildschek
 et al. (AIAA 2006-6054) and Zeng et al. (JGCD 2010), a probe 10 m ahead of the
 wing feeds an FIR filter that adapts online by filtered-x LMS
 (`feedforward_design`, `ctrl.ff` in `closed_loop_sim`). It cuts turbulence
@@ -300,7 +301,8 @@ The r = 0.3 LQG designed at 50 m/s gives 16.8 and 16.0. Bold marks cases where
 one side is lower in at least nine of the ten fields; the rest are ties within
 the scatter. The adaptive controller is told neither the airspeed nor the
 latency, so what it offers is insensitivity to a wrong model. A designer who
-knows both gets the same result from the simpler controller.
+knows both, with a delay of 10 ms or less, gets the same or lower loads from the
+simpler controller.
 
 An earlier version of this section said adaptation beat every fixed
 alternative at 80 m/s. That comparison never redesigned the LQG for 80 m/s, and
@@ -330,11 +332,12 @@ wing about 0.1 s of warning is all that helps:
 
 Turbulence RMS against the r = 0.3 LQG, one turbulence field. Beyond about 10 m extra preview adds nothing even
 with a perfect measurement, and once the gust evolves between sensor and wing
-every extra metre costs performance. The reason is deflection authority, not
-timing: with the actuator limits removed, a perfect measurement taken at the
-wing itself cancels 99 % of the load, and a five times slower actuator still
-levels off at 10 m. Preview only has to cover the actuator and aerodynamic
-lags, and warning time cannot create authority the surface does not have.
+every extra metre costs performance. Timing is not the obstacle: with the
+actuator limits removed, a perfect measurement taken at the wing itself cancels
+99 % of the load, and a five times slower actuator still levels off at 10 m.
+The fixed filters come from a linear design that ignores the deflection limit,
+and they sit on it about 20 % of the time. Whether a preview controller designed
+around the limit would gain more is untested.
 
 ## References
 

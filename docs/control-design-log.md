@@ -353,7 +353,7 @@ pointwise. Rerun `compare_simulink` after any change to the design matrices.
 | Simulink model | Built and verified against the `.m` reference to 0.003 %; section 9. |
 | Reinforcement learning | Done as direct policy search; section 11. |
 | Adaptive feedforward | Implemented and evaluated; ties with a scheduled LQG, more tolerant of an unknown delay; sections 12 and 14. |
-| Lidar preview | Swept 0 to 200 m; about 0.1 s of warning suffices on this wing; section 13. |
+| Lidar preview | Swept 0 to 200 m; about 0.1 s of warning suffices for the filters tested; section 13. |
 
 ---
 
@@ -640,14 +640,18 @@ Three checks at 50 m/s, fixed feedforward, C = 0:
 | No actuator limits at all | -99 % | -100 % | -99 % | -99 % | -99 % | -100 % |
 
 The first guess, that a fast actuator needs little warning, was wrong: a five
-times slower actuator still levels off at 10 m. The last row gives the actual
-reason. With unlimited deflection, a perfect gust measurement taken *at* the
-wing cancels 99 % of the load, because flap and gust act on the same strips
-through the same dynamics. The binding constraint is deflection authority (the
-surface sits on its 20 degree stop about 20 % of the time), and warning time
-cannot create authority. Preview only needs to cover the actuator and
-aerodynamic lags, about 0.1 s, which the unsteady plant confirms with the
-benefit complete by 5 m.
+times slower actuator still levels off at 10 m. With unlimited deflection, a perfect gust measurement taken
+*at* the wing cancels 99 % of the load, because flap and gust act on the same
+strips through the same dynamics. So timing is not the obstacle in this model,
+and preview only needs to cover the actuator and aerodynamic lags, about 0.1 s,
+which the unsteady plant confirms with the benefit complete by 5 m.
+
+An earlier version concluded that deflection authority is what binds. The
+project's own results contradict that: on the same record at 80 m/s the adaptive
+controller reaches -85 % while on the stop 0.8 % of the time, against -55 % and
+20 % for the Wiener filter. The Wiener filter is solved from a linear model that
+ignores the limit, so it saturates. Whether a limit-aware preview design would
+make use of longer warning has not been tested.
 
 This is partly a property of the model. The wing is clamped, so there is no
 rigid-body pitch or plunge, and the published lidar benefits come largely
@@ -660,7 +664,8 @@ manoeuvre loads. A free-flying model would be needed to see them.
 
 Section 12 compared adaptation with fixed controllers designed at 50 m/s. Gain
 scheduling on airspeed is the standard fixed alternative and had not been tried.
-Scripts and raw results are in `studies/`.
+Scripts and raw results are in `studies/`; they need Parallel Computing Toolbox.
+The scripts behind sections 5 and 11 to 13 were not kept, only their results.
 
 ### 14.1 Screening
 
@@ -712,10 +717,16 @@ The r = 0.3, 50 m/s LQG gives 16.82 at 50 m/s and 15.97 at 80 m/s with 10 ms.
 
 ### 14.3 Conclusion
 
-Given the airspeed and the latency, a fixed LQG with no gust sensor matches
-adaptive feedforward with a perfect one. Adaptation wins where the fixed design
-is wrong about the latency, and at the longest latency at 80 m/s. Its value on
-this wing is tolerance of a wrong model. The unstable case overstates that
+*Step size check.* `study_adaptive_step` extends the LMS step below the screened
+range. Over 0.0001 to 0.001, at both speeds and 0, 10 and 20 ms, 0.001 is the
+best value or within 8 % of it, so the adaptive side is not held back by its
+tuning.
+
+Given the airspeed and a latency of 10 ms or less, a fixed LQG with no gust sensor
+matches or beats adaptive feedforward with a perfect one. Adaptation gains as the
+latency grows (clearly at 80 m/s, less clearly at 50 m/s) and wins where the
+fixed design is wrong about it. Its main value on this wing is tolerance of a
+wrong model. The unstable case overstates that
 value somewhat: a designer unsure of the latency would choose a higher r, and
 the 50 m/s, r = 0.03 design gives 6.5 kN m in the same condition on the
 screening field.
