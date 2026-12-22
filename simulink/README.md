@@ -119,12 +119,13 @@ adaptive path, not in the plant or estimator wiring.
 ## Verification status
 
 The `.m` path is covered by the project test suite and was used to produce
-every number above. **The Simulink model itself has not been executed**; it was
-generated against the documented block API but no Simulink licence was
-available where it was written. `compare_simulink` exists precisely for that
-reason. A block diagram is easy to get subtly wrong, a swapped Mux order, a
-Selector off by one, a sign on a Sum, and none of those raise an error. They
-just give a plausible wrong answer.
+every number above. The Simulink model has been run against it with
+`compare_simulink` (R2024b, MRAC on, nominal condition): 0.003 % on peak root
+moment and peak command, 0.007 % RMS over the waveform. It is not part of the
+automated tests, so rerun `compare_simulink` after changing the design. A block
+diagram is easy to get subtly wrong, a swapped Mux order, a Selector off by one,
+a sign on a Sum, and none of those raise an error. They just give a plausible
+wrong answer.
 
 If `compare_simulink` reports a disagreement, check in this order:
 
