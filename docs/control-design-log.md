@@ -352,8 +352,8 @@ pointwise. Rerun `compare_simulink` after any change to the design matrices.
 | MRAC | Implemented and evaluated. Does not help on this aircraft; section 5. |
 | Simulink model | Built and verified against the `.m` reference to 0.003 %; section 9. |
 | Reinforcement learning | Done as direct policy search; section 11. |
-| Adaptive feedforward | Implemented and evaluated; helps off-design with gust preview; section 12. |
-| Lidar preview | Swept 0 to 200 m; about 0.1 s of warning suffices on this wing; section 13. |
+| Adaptive feedforward | Implemented and evaluated; ties with a scheduled LQG, more tolerant of an unknown delay; sections 12 and 14. |
+| Lidar preview | Swept 0 to 200 m; about 0.1 s of warning suffices for the filters tested; section 13. |
 
 ---
 
@@ -451,6 +451,11 @@ than inherit.
 
 ## 12. Adaptive feedforward from a gust probe
 
+> **Read section 14 with this one.** The fixed LQG alternatives in sections
+> 12.2 to 12.5 were all designed at 50 m/s and without knowledge of the delay.
+> Against an LQG redesigned for both, the advantage reported here disappears
+> in most cases.
+
 Section 5 tested adaptation in the feedback path and found nothing to gain. The
 gust load alleviation literature puts it somewhere else: Wildschek et al.
 (AIAA 2006-6054), Zeng et al. (JGCD 33(3), 2010) and Wang, Li and Da Ronch
@@ -544,12 +549,12 @@ Turbulence RMS against the r = 0.3 LQG, and the gust peak:
 | Coherence 0.7 | | -28 % | | -24 %, 28.5 kN m | -41 %, 40.4 kN m |
 | Coherence 0.5 | | -26 % | | -11 %, 30.4 kN m | -17 %, 34.6 kN m |
 
-The r = 0.3 LQG and the q-scheduled filter move by a few percent at most under
-delay; the aggressive LQG that matched adaptation at the design point is the
+The r = 0.3 LQG moves by a few percent under delay and the q-scheduled filter by
+up to 15 points at 40 ms; the aggressive LQG that matched adaptation at the design point is the
 one that cannot tolerate it, and becomes worse than the baseline at 5 ms.
 
-**Delay** therefore strengthens the case for adaptive feedforward: with any
-realistic latency it beats every fixed alternative at both speeds.
+**Delay** therefore favours adaptive feedforward over the fixed controllers in
+this table, none of which was designed for it (section 14 does that).
 **Unmodelled modes** cost it about ten points at 80 m/s without changing the
 ranking. **Coherence** is the real limit. It still has the lowest turbulence
 RMS of the probe-based options at every coherence tried, but below 1 its
@@ -563,10 +568,10 @@ frequency-dependent spanwise coherence model would be the next refinement.
 
 ### 12.6 What this does and does not show
 
-It shows that, in this simulation, adaptation earns its place off the design
-point when it sits in a feedforward path with gust preview, and that the
-advantage survives realistic sensor and probe noise. It overturns the
-unqualified version of section 5's conclusion; section 5 stands for MRAC.
+It shows that adaptive feedforward keeps working when airspeed, latency and
+noise depart from the design case. It does not show that adaptation is needed:
+section 14 gets the same loads from a fixed LQG that knows the airspeed and the
+latency. Section 5 stands for MRAC.
 
 It does not show that the adaptive loop is stable in general: stability rests
 on simulation over the cases tried, including those in 12.5. Of the model
@@ -635,16 +640,98 @@ Three checks at 50 m/s, fixed feedforward, C = 0:
 | No actuator limits at all | -99 % | -100 % | -99 % | -99 % | -99 % | -100 % |
 
 The first guess, that a fast actuator needs little warning, was wrong: a five
-times slower actuator still levels off at 10 m. The last row gives the actual
-reason. With unlimited deflection, a perfect gust measurement taken *at* the
-wing cancels 99 % of the load, because flap and gust act on the same strips
-through the same dynamics. The binding constraint is deflection authority (the
-surface sits on its 20 degree stop about 20 % of the time), and warning time
-cannot create authority. Preview only needs to cover the actuator and
-aerodynamic lags, about 0.1 s, which the unsteady plant confirms with the
-benefit complete by 5 m.
+times slower actuator still levels off at 10 m. With unlimited deflection, a perfect gust measurement taken
+*at* the wing cancels 99 % of the load, because flap and gust act on the same
+strips through the same dynamics. So timing is not the obstacle in this model,
+and preview only needs to cover the actuator and aerodynamic lags, about 0.1 s,
+which the unsteady plant confirms with the benefit complete by 5 m.
+
+An earlier version concluded that deflection authority is what binds. The
+project's own results contradict that: on the same record at 80 m/s the adaptive
+controller reaches -85 % while on the stop 0.8 % of the time, against -55 % and
+20 % for the Wiener filter. The Wiener filter is solved from a linear model that
+ignores the limit, so it saturates. Whether a limit-aware preview design would
+make use of longer warning has not been tested.
 
 This is partly a property of the model. The wing is clamped, so there is no
 rigid-body pitch or plunge, and the published lidar benefits come largely
 from whole-aircraft response, slower spoiler-type effectors and rate-limited
 manoeuvre loads. A free-flying model would be needed to see them.
+
+---
+
+## 14. The missing baseline: an LQG designed for the conditions it meets
+
+Section 12 compared adaptation with fixed controllers designed at 50 m/s. Gain
+scheduling on airspeed is the standard fixed alternative and had not been tried.
+Scripts and raw results are in `studies/`; they need Parallel Computing Toolbox.
+The scripts behind sections 5 and 11 to 13 were not kept, only their results.
+
+### 14.1 Screening
+
+One 60 s turbulence field, RMS over 20 to 53 s, no delay. Root moment RMS in
+kN m:
+
+| Controller | 50 m/s | 80 m/s |
+|---|---|---|
+| LQG, r = 0.3, designed at 50 m/s | 19.98 | 18.60 |
+| LQG, r = 0.03, designed at 50 m/s | 5.20 | 5.82 |
+| LQG, r = 0.01, designed at 50 m/s | 4.43 | 5.38 |
+| LQG, r = 0.1, designed at 80 m/s | | 4.24 |
+| LQG, r = 0.03, designed at 80 m/s | | **2.57** |
+| LQG, r = 0.01, designed at 80 m/s | | 50.5, limit cycling on the stop |
+| Leaky integral of root strain, best gain | 8.24 | 6.69 |
+| Adaptive feedforward, mu = 0.001 | 5.51 | 3.65 |
+| Adaptive feedforward, mu = 0.003 (as in section 12) | 6.99 | 7.74 |
+
+The integral row is the adaptive law with its gust reference replaced by a
+constant, which makes it an ordinary fixed-gain loop. It does not match
+adaptation at any gain tried, so the gust measurement does contribute.
+
+A known latency can be designed for by adding a first-order Pade model of it to
+the plant before calling `lqg_design`. At 80 m/s and 10 ms that takes the
+r = 0.03 LQG from 59.0 to 3.50 kN m.
+
+### 14.2 Ten fields
+
+Settings fixed from the screen, then run on ten new fields. "Scheduled" is the
+LQG redesigned for the airspeed and, unless noted, the latency, at r = 0.03
+(r = 0.1 at 80 m/s and 20 ms). "Adaptive" keeps its 50 m/s design and a perfect
+probe 10 m ahead. Mean RMS in kN m with the range over fields, and the paired
+difference adaptive minus scheduled with its standard deviation:
+
+| Speed | Condition | Scheduled LQG | Adaptive | Difference | Adaptive lower in |
+|---|---|---|---|---|---|
+| 50 | no delay | 3.57 (2.90 to 4.34) | 3.44 (2.90 to 4.41) | -0.13 +/- 0.68 | 7 of 10 |
+| 50 | 10 ms | 3.94 (3.24 to 4.72) | 3.79 (3.43 to 4.64) | -0.15 +/- 0.63 | 6 of 10 |
+| 50 | 20 ms | 4.47 (3.76 to 5.22) | 3.92 (3.54 to 4.79) | -0.55 +/- 0.64 | 7 of 10 |
+| 50 | 10 ms, not told | 5.25 (4.64 to 5.85) | 3.79 | -1.46 +/- 0.76 | 10 of 10 |
+| 50 | 10 ms, noise, 8 modes | 4.73 (4.14 to 5.46) | 5.11 (3.87 to 8.23) | +0.38 +/- 1.63 | 5 of 10 |
+| 80 | no delay | 2.45 (2.26 to 2.59) | 3.43 (2.82 to 4.97) | +0.98 +/- 0.66 | 0 of 10 |
+| 80 | 10 ms | 3.42 (3.05 to 4.03) | 3.89 (2.99 to 5.85) | +0.47 +/- 0.87 | 3 of 10 |
+| 80 | 20 ms | 5.01 (4.43 to 5.65) | 3.85 (3.40 to 5.25) | -1.16 +/- 0.68 | 9 of 10 |
+| 80 | 10 ms, not told | 59.4 (54.7 to 60.8) | 3.89 | -55.5 +/- 2.3 | 10 of 10 |
+| 80 | 10 ms, noise, 8 modes | 7.19 (5.46 to 9.61) | 5.92 (4.42 to 7.86) | -1.27 +/- 2.20 | 7 of 10 |
+
+The r = 0.3, 50 m/s LQG gives 16.82 at 50 m/s and 15.97 at 80 m/s with 10 ms.
+
+### 14.3 Conclusion
+
+*Step size check.* `study_adaptive_step` extends the LMS step below the screened
+range. Over 0.0001 to 0.001, at both speeds and 0, 10 and 20 ms, 0.001 is the
+best value or within 8 % of it, so the adaptive side is not held back by its
+tuning.
+
+Given the airspeed and a latency of 10 ms or less, a fixed LQG with no gust sensor
+matches or beats adaptive feedforward with a perfect one. Adaptation gains as the
+latency grows (clearly at 80 m/s, less clearly at 50 m/s) and wins where the
+fixed design is wrong about it. Its main value on this wing is tolerance of a
+wrong model. The unstable case overstates that
+value somewhat: a designer unsure of the latency would choose a higher r, and
+the 50 m/s, r = 0.03 design gives 6.5 kN m in the same condition on the
+screening field.
+
+Limits of the comparison: the turbulence generator fixes spectral amplitudes
+and randomises only phases, so ten fields understate real scatter; the control
+weights were tuned coarsely on one field for both controllers; and the probe is
+perfect, which favours adaptation.

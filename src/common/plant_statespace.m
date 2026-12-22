@@ -252,6 +252,9 @@ function P = unsteady_plant(cfg, modes, G, g_delta, g_gust, wa, za, ...
 
     switch lower(cfg.aero.indicial)
         case 'jones',    A_ind = [0.165, 0.335]; b_ind = [0.0455, 0.300];
+        % Approximate here: these coefficients sum to one, so the circulatory
+        % lift starts from zero. The paper pairs them with a compressible
+        % impulsive term, which this plant replaces by apparent mass.
         case 'leishman', A_ind = [0.300, 0.700]; b_ind = [0.1400, 0.530];
         otherwise
             error('plant_statespace:indicial', ...

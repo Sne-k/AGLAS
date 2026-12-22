@@ -51,6 +51,14 @@ A full open-loop run takes about two minutes and writes `.mat` results to
 To change the wing, edit `src/common/aglas_config.m`. Nothing else hard-codes
 a physical parameter.
 
+To explore interactively, run `aglas_app` in `gui/`: change the wing, gust and
+controller, and see the response, factor of safety, flutter boundary and an
+animation.
+
+![AGLAS interface](docs/report/gui.png)
+
+A written report is in `docs/report/`.
+
 ## Results
 
 Baseline wing: 10 m semi-span, 1.5 m chord, aluminium 2024-T3 box spar, under a
@@ -159,7 +167,11 @@ src/supplementary_pipeline/
                       c1m..c6m  gust models, mesh convergence, response
                                 comparison, stress field, strain, sizing
 simulink/                       closed-loop model, built by script
-tests/                          verification suite, 107 checks
+gui/                            interactive explorer, aglas_app
+studies/                        scripts and results behind the controller
+                                comparison (needs Parallel Computing Toolbox)
+docs/report/                    project report, HTML source and PDF
+tests/                          verification suite, 112 checks
 docs/control-design-log.md      full control design record, including dead ends
 data/                           generated .mat results
 results/                        generated figures
@@ -174,12 +186,13 @@ addpath('tests'); run_all_tests
 The same suite runs on GitHub Actions for every push to `main` and every pull
 request (`.github/workflows/tests.yml`).
 
-107 checks. The 76 physics checks are all against closed-form references rather
+112 checks. The 76 physics checks are all against closed-form references rather
 than previously recorded output; 7 check the unsteady control plant against
 Theodorsen's `C(k)` and the p-k flutter boundary; the 14 control checks cover the Riccati,
 Lyapunov and controllability routines against closed forms, and pin the
 closed-loop results in the table above so a change to the controller cannot
-silently move them; 10 cover the gust feedforward path and probe model. A suite that only compared against stored numbers would have locked in
+silently move them; 10 cover the gust feedforward path and probe model; 5 cover the
+interactive analysis. A suite that only compared against stored numbers would have locked in
 the defects this code was written to remove.
 
 | Check | Reference | Agreement |
@@ -253,8 +266,9 @@ model.
 
 ## On the "adaptive" in AGLAS
 
-The project is named for an adaptive system, and the answer turns out to depend
-on where the adaptation sits.
+The project is named for an adaptive system. The evidence here is
+that a well-designed fixed controller does as well or better while the command
+delay is short and known; adaptation gains as the delay grows or is unknown.
 
 **Adaptive feedback (MRAC) does not earn its complexity.** MRAC is fully
 implemented, as a Lyapunov-based augmentation of the LQG with normalisation,
@@ -265,43 +279,40 @@ LQG it augments. That is not a tuning failure: fixed-gain LQG is stable from
 35 to 248 m/s and performs *better* at 80 m/s than at its 50 m/s design point,
 because higher dynamic pressure hands it more control authority.
 
-**Adaptive feedforward from a gust probe does, off the design point.** Following
-Wildschek et al. (AIAA 2006-6054) and Zeng et al. (JGCD 2010), a probe 10 m
-ahead of the wing feeds an FIR filter that adapts online by filtered-x LMS
-(`feedforward_design`, `ctrl.ff` in `closed_loop_sim`). In 240 s of
-von Karman turbulence with a 10 m/s gust arriving at 232 s, adaptation running:
+**Adaptive feedforward mainly buys tolerance.** Following Wildschek
+et al. (AIAA 2006-6054) and Zeng et al. (JGCD 2010), a probe 10 m ahead of the
+wing feeds an FIR filter that adapts online by filtered-x LMS
+(`feedforward_design`, `ctrl.ff` in `closed_loop_sim`). It cuts turbulence
+loads by about 75 to 80 % (63 to 70 % with noise and unmodelled modes), far
+beyond the r = 0.3 LQG. So does an ordinary LQG
+once it is redesigned for the airspeed and the command latency it will meet,
+with a lower control weight and no gust sensor at all. Root moment RMS in
+kN m, mean over ten turbulence fields not used for tuning:
 
-| Condition | Controller | Turbulence RMS | Gust peak | Saturation |
+| Condition | 50 m/s scheduled LQG | 50 m/s adaptive | 80 m/s scheduled LQG | 80 m/s adaptive |
 |---|---|---|---|---|
-| 50 m/s | LQG, r = 0.3 | 20.55 kN m | 62.9 kN m | 0.0 % |
-| 50 m/s | LQG, r = 0.01 (fixed, aggressive) | -60 % | 52.0 kN m | 6.8 % |
-| 50 m/s | LQG + adaptive feedforward | -57 % | 52.3 kN m | 6.3 % |
-| 80 m/s | LQG, r = 0.3 | 19.12 kN m | 59.8 kN m | 0.1 % |
-| 80 m/s | LQG, r = 0.01 (fixed, aggressive) | -70 % | 16.7 kN m | 29.9 % |
-| 80 m/s | LQG + fixed feedforward, scheduled on q | -49 % | 39.6 kN m | 1.4 % |
-| 80 m/s | LQG + adaptive feedforward | **-85 %** | **7.4 kN m** | 0.9 % |
+| No delay | 3.57 | 3.44 | **2.45** | 3.43 |
+| 10 ms delay, LQG told | 3.94 | 3.79 | 3.42 | 3.89 |
+| 20 ms delay, LQG told | 4.47 | 3.92 | 5.01 | **3.85** |
+| 10 ms delay, LQG not told | 5.25 | **3.79** | 59.4 (unstable) | **3.89** |
+| 10 ms, sensor noise, 8-mode wing | 4.73 | 5.11 | 7.19 | 5.92 |
 
-At the design point adaptation only matches a more aggressively tuned fixed
-LQG, and only with zero latency: with a 5 ms command delay that LQG is 32 %
-*worse* than the baseline, while adaptive feedforward holds -58 % up to 40 ms. At 80 m/s it beats every fixed alternative tried, including a feedforward
-filter redesigned for that speed, while barely touching the deflection stop.
-Both ingredients are needed: with the probe moved to the wing it falls to
--71 %, and with a constant reference in place of the probe to -59 %. Under
-60 % control effectiveness loss nothing helps, since every option is
-saturation-bound. The result holds with sensor noise (up to 5 times the
-estimator's design levels) and with 0.5 m/s RMS of probe noise.
+The r = 0.3 LQG designed at 50 m/s gives 16.8 and 16.0. Bold marks cases where
+one side is lower in at least nine of the ten fields; the rest are ties within
+the scatter. The adaptive controller is told neither the airspeed nor the
+latency, so what it offers is insensitivity to a wrong model. A designer who
+knows both, with a delay of 10 ms or less, gets the same or lower loads from the
+simpler controller.
 
-It is tested against three model errors (design log section 12.5). Command
-delay barely touches it (-83 % at 80 m/s with 20 ms). Structural modes the
-controller does not model cost some margin (-76 % with an 8-mode wing against a
-3-mode design). Loss of coherence between the gust the probe sees and the gust
-that reaches the wing is the real weakness: at a coherence of 0.9 it falls to
--69 %, and its discrete-gust advantage disappears.
+An earlier version of this section said adaptation beat every fixed
+alternative at 80 m/s. That comparison never redesigned the LQG for 80 m/s, and
+it was wrong.
 
-Two cautions remain. The mechanism is not a better-learned filter: with
-leakage the weights end near zero, and the normalised LMS step behaves as a
-high-gain, error-driven correction on root strain. Its stability is shown only
-by simulation over the cases tried, not proved.
+Further cautions: the ten fields share one spectrum and differ only in phase, so
+the true scatter is larger. The adaptive loop depends on the probe seeing the
+same gust that reaches the wing (design log section 12.5), and its stability is
+shown only by simulation. With leakage its weights end near zero, so it acts
+as fast correction on root strain more than as a learned filter.
 
 `docs/control-design-log.md` has the full evidence, every measurement and every
 dead end.
@@ -319,13 +330,14 @@ wing about 0.1 s of warning is all that helps:
 | Adaptive feedforward, frozen turbulence | -73 % | **-85 %** | -80 % | -74 % | -77 % | -70 % |
 | Fixed feedforward, evolving turbulence (C = 1) | -12 % | -52 % | -46 % | -40 % | -35 % | -29 % |
 
-Turbulence RMS against LQG. Beyond about 10 m extra preview adds nothing even
+Turbulence RMS against the r = 0.3 LQG, one turbulence field. Beyond about 10 m extra preview adds nothing even
 with a perfect measurement, and once the gust evolves between sensor and wing
-every extra metre costs performance. The reason is deflection authority, not
-timing: with the actuator limits removed, a perfect measurement taken at the
-wing itself cancels 99 % of the load, and a five times slower actuator still
-levels off at 10 m. Preview only has to cover the actuator and aerodynamic
-lags, and warning time cannot create authority the surface does not have.
+every extra metre costs performance. Timing is not the obstacle: with the
+actuator limits removed, a perfect measurement taken at the wing itself cancels
+99 % of the load, and a five times slower actuator still levels off at 10 m.
+The fixed filters come from a linear design that ignores the deflection limit,
+and they sit on it about 20 % of the time. Whether a preview controller designed
+around the limit would gain more is untested.
 
 ## References
 
